@@ -123,13 +123,11 @@ class FREDFetcher:
             if isinstance(end_date, (date, datetime)):
                 end_date = end_date.strftime('%Y-%m-%d')
             
-            # Fetch data
+            # Fetch data (use native series frequency; do not override)
             data = self.fred.get_series(
                 series_id,
                 observation_start=start_date,
-                observation_end=end_date,
-                frequency=frequency,
-                aggregation_method=aggregation_method
+                observation_end=end_date
             )
             
             if data.empty:
@@ -171,7 +169,7 @@ class FREDFetcher:
                         series_id,
                         start_date=start_date,
                         end_date=end_date,
-                        frequency=frequency
+                        frequency=None  # use native frequency
                     )
                     data_dict[series_id] = series_data
                 except Exception as e:
