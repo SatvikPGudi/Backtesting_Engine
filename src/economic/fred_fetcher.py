@@ -365,18 +365,42 @@ class FREDFetcher:
 class BubbleIndicatorCalculator:
     """Calculator for housing bubble warning indicators."""
     
-    def __init__(self, economic_df: pd.DataFrame):
+    def __init__(
+        self,
+        economic_df: pd.DataFrame,
+        start_date: str = "2005-01-01",
+        end_date: Optional[str] = None
+    ):
         """
         Initialize calculator with economic data.
         
         Args:
             economic_df: DataFrame with economic indicators (must include CSUSHPISA).
+            start_date: Earliest date to keep (default 2005-01-01).
+            end_date: Optional latest date to keep.
         """
         if 'CSUSHPISA' not in economic_df.columns:
             raise ValueError("CSUSHPISA (Home Price Index) required for bubble indicators")
         
-        self.economic_df = economic_df.copy()
-        logger.info("Bubble indicator calculator initialized")
+        df = economic_df.copy()
+        if not isinstance(df.index, pd.DatetimeIndex):
+            df.index = pd.to_datetime(df.index)
+        df = df.sort_index()
+        if start_date:
+            df = df[df.index >= pd.to_datetime(start_date)]
+        if end_date:
+            df = df[df.index <= pd.to_datetime(end_date)]
+        
+        # Normalize to monthly frequency using end-of-month values
+        monthly = df.resample('M').last()
+        monthly = monthly.ffill()
+        
+        self.economic_df = monthly
+        logger.info(
+            "Bubble indicator calculator initialized (monthly, trimmed): "
+            f"{len(self.economic_df)} observations from {self.economic_df.index.min().date()} "
+            f"to {self.economic_df.index.max().date()}"
+        )
     
     def calculate_yoy_hpi_growth(self, periods: int = 12) -> pd.Series:
         """
@@ -389,12 +413,15 @@ class BubbleIndicatorCalculator:
             Series with YoY HPI growth rates.
         """
         try:
-            logger.info(f"Calculating YoY HPI growth (looking back {periods} periods)...")
+            logger.info(f"Calculating YoY HPI growth (looking back {periods} months)...")
             
             hpi = self.economic_df['CSUSHPISA']
             yoy_growth = hpi.pct_change(periods=periods) * 100
             
-            logger.info(f"Calculated YoY HPI growth for {yoy_growth.notna().sum()} periods")
+            logger.info(
+                f"Calculated YoY HPI growth for {yoy_growth.notna().sum()} periods "
+                f"(monthly observations: {len(hpi)})"
+            )
             return yoy_growth
             
         except Exception as e:
@@ -422,27 +449,19 @@ class BubbleIndicatorCalculator:
             hpi = self.economic_df['CSUSHPISA']
             
             if method == 'linear':
-                # Calculate linear trend using rolling regression
-                def calc_trend(x):
-                    if len(x) < 2:
-                        return x.iloc[-1] if len(x) > 0 else np.nan
-                    coeffs = np.polyfit(range(len(x)), x.values, 1)
-                    return coeffs[0] * (len(x) - 1) + coeffs[1]
-                
-                trend = hpi.rolling(window=window, min_periods=window//2).apply(
-                    calc_trend,
-                    raw=False
-                )
+                # Rolling simple moving average as trend proxy
+                trend = hpi.rolling(window=window, min_periods=window//2).mean()
             elif method == 'exponential':
-                # Exponential moving average as trend
                 trend = hpi.ewm(span=window, adjust=False).mean()
             else:
                 raise ValueError(f"Unknown trend method: {method}")
             
-            # Calculate percentage deviation
             deviation = ((hpi - trend) / trend) * 100
             
-            logger.info(f"Calculated trend deviation for {deviation.notna().sum()} periods")
+            logger.info(
+                f"Calculated trend deviation for {deviation.notna().sum()} periods "
+                f"(window {window} months, monthly observations: {len(hpi)})"
+            )
             return deviation
             
         except Exception as e:
@@ -473,7 +492,7 @@ class BubbleIndicatorCalculator:
             hpi = self.economic_df['CSUSHPISA']
             
             if income_series is not None:
-                income = income_series
+                income = income_series.copy()
             elif use_gdp_per_capita and 'GDP' in self.economic_df.columns:
                 # Use GDP as proxy (would need population data for true per capita)
                 # This is a simplified approximation
@@ -484,6 +503,12 @@ class BubbleIndicatorCalculator:
                     "Cannot calculate price-to-income ratio: "
                     "No income data provided and GDP not available"
                 )
+            
+            # Align income frequency to monthly
+            if not isinstance(income.index, pd.DatetimeIndex):
+                income.index = pd.to_datetime(income.index)
+            income = income.sort_index().resample('M').ffill()
+            hpi = hpi.reindex(income.index).ffill()
             
             # Normalize both series to same base (100 = starting point)
             hpi_normalized = (hpi / hpi.iloc[0]) * 100
@@ -501,7 +526,7 @@ class BubbleIndicatorCalculator:
     
     def get_bubble_warning_indicators(
         self,
-        yoy_threshold: float = 10.0,
+        yoy_threshold: float = 7.0,
         deviation_threshold: float = 20.0
     ) -> pd.DataFrame:
         """
