@@ -34,13 +34,19 @@ ENV/
 *~
 
 # Data files (large files)
-*.txt
-data/
-*.csv
+data/raw/*.txt
+data/processed/*.txt
+data/processed/*.csv
+data/economic/*.csv
+outputs/visualizations/*
+outputs/reports/*
 *.parquet
 
 # Logs
 *.log
+*.pyc
+__pycache__/
+.venv/
 logs/
 
 # Dask

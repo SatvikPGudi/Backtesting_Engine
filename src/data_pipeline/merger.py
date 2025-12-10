@@ -66,15 +66,64 @@ class FreddieMacMerger:
             if 'LOAN_ID' not in performance_df.columns:
                 raise ValueError("LOAN_ID column not found in performance data")
             
-            # Log merge statistics
+            # Ensure LOAN_ID has consistent dtype (convert to string/object)
+            # Also strip whitespace and handle any formatting differences
+            if self.use_dask:
+                # Convert LOAN_ID to string type for consistent merging
+                origination_df = origination_df.copy()
+                performance_df = performance_df.copy()
+                origination_df['LOAN_ID'] = origination_df['LOAN_ID'].astype(str).str.strip()
+                performance_df['LOAN_ID'] = performance_df['LOAN_ID'].astype(str).str.strip()
+            else:
+                # Convert LOAN_ID to string type for consistent merging
+                origination_df = origination_df.copy()
+                performance_df = performance_df.copy()
+                origination_df['LOAN_ID'] = origination_df['LOAN_ID'].astype(str).str.strip()
+                performance_df['LOAN_ID'] = performance_df['LOAN_ID'].astype(str).str.strip()
+            
+            # Log merge statistics and sample LOAN_IDs for debugging
             if self.use_dask:
                 orig_count = len(origination_df)
                 perf_count = len(performance_df)
                 logger.info(f"Origination records: {orig_count}, Performance records: {perf_count}")
+                
+                # Sample LOAN_IDs for debugging
+                try:
+                    orig_sample = origination_df['LOAN_ID'].head(5).compute()
+                    perf_sample = performance_df['LOAN_ID'].head(5).compute()
+                    logger.debug(f"Sample origination LOAN_IDs: {orig_sample.tolist()}")
+                    logger.debug(f"Sample performance LOAN_IDs: {perf_sample.tolist()}")
+                    
+                    # Check for overlap
+                    orig_unique = set(origination_df['LOAN_ID'].unique().compute())
+                    perf_unique = set(performance_df['LOAN_ID'].unique().compute())
+                    overlap = orig_unique.intersection(perf_unique)
+                    logger.info(f"Unique LOAN_IDs in origination: {len(orig_unique)}")
+                    logger.info(f"Unique LOAN_IDs in performance: {len(perf_unique)}")
+                    logger.info(f"Overlapping LOAN_IDs: {len(overlap)}")
+                except Exception as e:
+                    logger.debug(f"Could not sample LOAN_IDs: {e}")
             else:
                 orig_count = len(origination_df)
                 perf_count = len(performance_df)
                 logger.info(f"Origination records: {orig_count}, Performance records: {perf_count}")
+                
+                # Sample LOAN_IDs for debugging
+                try:
+                    orig_sample = origination_df['LOAN_ID'].head(5).tolist()
+                    perf_sample = performance_df['LOAN_ID'].head(5).tolist()
+                    logger.debug(f"Sample origination LOAN_IDs: {orig_sample}")
+                    logger.debug(f"Sample performance LOAN_IDs: {perf_sample}")
+                    
+                    # Check for overlap
+                    orig_unique = set(origination_df['LOAN_ID'].unique())
+                    perf_unique = set(performance_df['LOAN_ID'].unique())
+                    overlap = orig_unique.intersection(perf_unique)
+                    logger.info(f"Unique LOAN_IDs in origination: {len(orig_unique)}")
+                    logger.info(f"Unique LOAN_IDs in performance: {len(perf_unique)}")
+                    logger.info(f"Overlapping LOAN_IDs: {len(overlap)}")
+                except Exception as e:
+                    logger.debug(f"Could not sample LOAN_IDs: {e}")
             
             # Perform merge
             logger.info(f"Performing {how} merge on LOAN_ID...")

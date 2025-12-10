@@ -11,8 +11,11 @@ from src.data_pipeline.merger import FreddieMacMerger
 from src.data_pipeline.config import setup_logging
 
 # Set up logging
-setup_logging(level=logging.INFO)
+setup_logging(level=logging.DEBUG)  # Use DEBUG to see more details
 logger = logging.getLogger(__name__)
+# Set specific loggers to INFO to reduce noise
+logging.getLogger('src.data_pipeline.loader').setLevel(logging.INFO)
+logging.getLogger('src.data_pipeline.merger').setLevel(logging.INFO)
 
 
 def example_basic_usage():
@@ -22,9 +25,9 @@ def example_basic_usage():
     # Initialize loader (using Dask for large files)
     loader = FreddieMacLoader(use_dask=True)
     
-    # Example file paths - update these to match your actual file locations
-    orig_file = Path("data/sample_orig_2020.txt")
-    perf_file = Path("data/sample_svcg_2020.txt")
+    # File paths - using 2023 data
+    orig_file = Path("data/raw/sample_orig_2023.txt")
+    perf_file = Path("data/raw/sample_svcg_2023.txt")
     
     try:
         # Load origination file
@@ -147,8 +150,8 @@ def example_chunked_pandas():
     # Initialize loader with chunked pandas
     loader = FreddieMacLoader(use_dask=False, chunk_size=100000)
     
-    orig_file = Path("data/sample_orig_2020.txt")
-    perf_file = Path("data/sample_svcg_2020.txt")
+    orig_file = Path("data/raw/sample_orig_2023.txt")
+    perf_file = Path("data/raw/sample_svcg_2023.txt")
     
     try:
         # Load files (chunked pandas computes immediately)
